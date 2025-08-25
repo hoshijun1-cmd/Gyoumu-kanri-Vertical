@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>チーム業務管理シート (バーチカル表示版)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            background-color: #f8fafc;
+        }
+        .schedule-grid {
+            display: grid;
+            grid-template-columns: 60px repeat(5, 1fr);
+            grid-template-rows: auto;
+        }
+        .time-labels {
+            grid-column: 1;
+        }
+        .day-column {
+            position: relative;
+            border-left: 1px solid #e2e8f0;
+        }
+        .time-slot {
+            height: 60px; /* 1時間 = 60px */
+            border-top: 1px dotted #cbd5e1;
+        }
+        .task-block {
+            position: absolute;
+            left: 2%;
+            width: 96%;
+            border-radius: 6px;
+            padding: 4px 8px;
+            font-size: 12px;
+            overflow: hidden;
+            border: 1px solid;
+        }
+        .plan-block {
+            background-color: rgba(167, 243, 208, 0.3); /* a lighter green */
+            border-color: #34d399;
+            z-index: 5;
+            left: 2%;
+            width: 47%;
+        }
+        .log-block {
+            background-color: #a7f3d0; /* a solid green */
+            border-color: #059669;
+            z-index: 10;
+            left: 51%;
+            width: 47%;
+        }
+        .adhoc-log-block {
+            background-color: #fecaca;
+            border-color: #ef4444;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    <div class="max-w-7xl mx-auto bg-white p-6 rounded-2xl shadow-lg">
+        <!-- ヘッダー -->
+        <div class="flex flex-col md:flex-row justify-between items-start mb-6 pb-4 border-b">
+            <div>
+                <h1 class="text-3xl font-bold text-gray-800">チーム業務管理シート</h1>
+                <p id="week-display" class="text-gray-500 mt-1"></p>
+            </div>
+            <div class="mt-4 md:mt-0 flex items-center gap-4">
+                 <button id="export-csv-btn" class="bg-gray-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-gray-700 transition-colors">CSVエクスポート</button>
+            </div>
+        </div>
+
+        <!-- 担当者管理エリア -->
+        <div class="mb-8 p-4 bg-gray-50 rounded-lg">
+            <h2 class="text-xl font-semibold text-gray-700 mb-3">担当者リスト管理</h2>
+            <div id="user-list" class="flex flex-wrap gap-2 mb-3"></div>
+            <div class="flex gap-2">
+                <input type="text" id="new-user-input" placeholder="新しい担当者名" class="flex-grow p-2 border rounded-md shadow-sm">
+                <button id="add-user-btn" class="bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors">追加</button>
+            </div>
+        </div>
+
+        <!-- 入力フォームエリア -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+            <!-- 計画入力フォーム -->
+            <div class="bg-green-50 p-4 rounded-lg border border-green-200">
+                <h3 class="text-lg font-semibold text-green-800 mb-3">予定を追加</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div><label class="text-sm">担当者</label><select id="plan-user" class="w-full p-2 mt-1 border rounded-md"></select></div>
+                    <div><label class="text-sm">業務分類</label><select id="plan-category" class="w-full p-2 mt-1 border rounded-md"><option>定常業務</option><option>計画業務</option></select></div>
+                    <div class="sm:col-span-2"><label class="text-sm">業務内容</label><input type="text" id="plan-name" placeholder="Aプロジェクト設計" class="w-full p-2 mt-1 border rounded-md"></div>
+                    <div><label class="text-sm">日付</label><input type="date" id="plan-date" class="w-full p-2 mt-1 border rounded-md"></div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div><label class="text-sm">開始</label><input type="time" id="plan-start-time" class="w-full p-2 mt-1 border rounded-md" step="900"></div>
+                        <div><label class="text-sm">終了</label><input type="time" id="plan-end-time" class="w-full p-2 mt-1 border rounded-md" step="900"></div>
+                    </div>
+                    <div class="sm:col-span-2"><button id="add-plan-btn" class="w-full bg-green-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-green-700">予定を追加</button></div>
+                </div>
+            </div>
+            <!-- 実績入力フォーム -->
+            <div class="bg-blue-50 p-4 rounded-lg border border-blue-200">
+                <h3 class="text-lg font-semibold text-blue-800 mb-3">実績を記録</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div><label class="text-sm">担当者</label><select id="log-user" class="w-full p-2 mt-1 border rounded-md"></select></div>
+                    <div><label class="text-sm">業務内容</label><select id="log-task" class="w-full p-2 mt-1 border rounded-md"></select></div>
+                    <div class="sm:col-span-2"><label class="text-sm">予定外の業務</label><input type="text" id="log-adhoc-task" placeholder="【突発】C社問合せ対応" class="w-full p-2 mt-1 border rounded-md"></div>
+                    <div><label class="text-sm">日付</label><input type="date" id="log-date" class="w-full p-2 mt-1 border rounded-md"></div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div><label class="text-sm">開始</label><input type="time" id="log-start-time" class="w-full p-2 mt-1 border rounded-md" step="900"></div>
+                        <div><label class="text-sm">終了</label><input type="time" id="log-end-time" class="w-full p-2 mt-1 border rounded-md" step="900"></div>
+                    </div>
+                    <div class="sm:col-span-2"><button id="add-log-btn" class="w-full bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-700">実績を記録</button></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- バーチカルスケジュール -->
+        <h2 class="text-2xl font-semibold text-gray-700 mb-4">週間スケジュール</h2>
+        <div class="overflow-x-auto">
+            <div id="schedule-container" class="schedule-grid min-w-[1000px]">
+                <!-- ヘッダーとタイムラインがここに生成されます -->
+            </div>
+        </div>
+    </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    // --- 状態管理 ---
+    let users = [];
+    let tasks = []; // 予定と実績を統合
+
+    // --- DOM要素 ---
+    const weekDisplay = document.getElementById('week-display');
+    const userSelect = document.getElementById('user-select'); // This is now log-user
+    const userListDiv = document.getElementById('user-list');
+    const newUserInput = document.getElementById('new-user-input');
+    const addUserBtn = document.getElementById('add-user-btn');
+    const exportCsvBtn = document.getElementById('export-csv-btn');
+    const scheduleContainer = document.getElementById('schedule-container');
+
+    // Plan form
+    const planUserSelect = document.getElementById('plan-user');
+    const planCategorySelect = document.getElementById('plan-category');
+    const planNameInput = document.getElementById('plan-name');
+    const planDateInput = document.getElementById('plan-date');
+    const planStartTimeInput = document.getElementById('plan-start-time');
+    const planEndTimeInput = document.getElementById('plan-end-time');
+    const addPlanBtn = document.getElementById('add-plan-btn');
+
+    // Log form
+    const logUserSelect = document.getElementById('log-user');
+    const logTaskSelect = document.getElementById('log-task');
+    const logAdhocInput = document.getElementById('log-adhoc-task');
+    const logDateInput = document.getElementById('log-date');
+    const logStartTimeInput = document.getElementById('log-start-time');
+    const logEndTimeInput = document.getElementById('log-end-time');
+    const addLogBtn = document.getElementById('add-log-btn');
+
+    const START_HOUR = 8;
+    const END_HOUR = 20;
+
+    // --- 初期化処理 ---
+    const init = () => {
+        setupWeek();
+        loadInitialData();
+        renderAll();
+    };
+
+    const loadInitialData = () => {
+        users = ['村本 奈穂', '西堀 麻也子', '馬塲 美沙代', '松尾 佳織里', '山下 走', '中村 佳穂', '苫米地 徹'];
+        const today = new Date();
+        const mondayStr = getMonday(today).toISOString().split('T')[0];
+
+        tasks = [
+            // Plans
+            { id: 1, type: 'plan', user: '村本 奈穂', category: '計画業務', name: 'Aプロジェクト設計', date: mondayStr, startTime: '09:00', endTime: '12:00' },
+            { id: 2, type: 'plan', user: '西堀 麻也子', category: '定常業務', name: '週次レポート作成', date: mondayStr, startTime: '13:00', endTime: '14:30' },
+            // Logs
+            { id: 3, type: 'log', user: '村本 奈穂', category: '計画業務', name: 'Aプロジェクト設計', date: mondayStr, startTime: '09:15', endTime: '12:30', planId: 1 },
+            { id: 4, type: 'log', user: '馬塲 美沙代', category: '突発業務', name: '【突発】C社問合せ対応', date: mondayStr, startTime: '10:00', endTime: '11:00', planId: null },
+        ];
+    };
+
+    // --- 日付関連 ---
+    const getMonday = (d) => {
+        d = new Date(d);
+        const day = d.getDay(), diff = d.getDate() - day + (day == 0 ? -6 : 1);
+        return new Date(d.setDate(diff));
+    };
+
+    const setupWeek = () => {
+        const today = new Date();
+        const monday = getMonday(today);
+        const friday = new Date(monday);
+        friday.setDate(monday.getDate() + 4);
+        
+        const formatDate = (date) => date.toLocaleDateString('ja-JP', { year: 'numeric', month: '2-digit', day: '2-digit' });
+        weekDisplay.textContent = `${formatDate(monday)} 〜 ${formatDate(friday)}`;
+
+        planDateInput.value = today.toISOString().split('T')[0];
+        logDateInput.value = today.toISOString().split('T')[0];
+    };
+
+    // --- レンダリング関数 ---
+    const renderAll = () => {
+        renderUsers();
+        renderSchedule();
+        updateLogTaskDropdown();
+    };
+
+    const renderUsers = () => {
+        const userOptions = users.map(user => `<option>${user}</option>`).join('');
+        planUserSelect.innerHTML = userOptions;
+        logUserSelect.innerHTML = userOptions;
+
+        userListDiv.innerHTML = users.map(user => `
+            <span class="bg-indigo-100 text-indigo-800 text-sm font-medium px-3 py-1 rounded-full flex items-center">
+                ${user}
+                <button class="ml-2 text-indigo-500 hover:text-indigo-700" onclick="window.app.removeUser('${user}')">&times;</button>
+            </span>
+        `).join('');
+    };
+
+    const renderSchedule = () => {
+        scheduleContainer.innerHTML = ''; // Clear previous render
+        
+        // Create time labels
+        const timeLabels = document.createElement('div');
+        timeLabels.className = 'time-labels';
+        for (let i = START_HOUR; i < END_HOUR; i++) {
+            const label = document.createElement('div');
+            label.className = 'h-[60px] text-right pr-2 text-xs text-gray-500 relative';
+            label.innerHTML = `<span class="absolute -top-2 right-2">${i}:00</span>`;
+            timeLabels.appendChild(label);
+        }
+        scheduleContainer.appendChild(timeLabels);
+
+        // Create day columns
+        const monday = getMonday(new Date());
+        for (let i = 0; i < 5; i++) {
+            const dayCol = document.createElement('div');
+            dayCol.className = 'day-column';
+            const currentDate = new Date(monday);
+            currentDate.setDate(monday.getDate() + i);
+            const dateStr = currentDate.toISOString().split('T')[0];
+            dayCol.dataset.date = dateStr;
+
+            const header = document.createElement('div');
+            header.className = 'text-center p-2 border-b sticky top-0 bg-white z-20';
+            header.innerHTML = `${currentDate.toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric' })} <span class="text-gray-500">${currentDate.toLocaleDateString('ja-JP', { weekday: 'short' })}</span>`;
+            scheduleContainer.appendChild(header); // Header goes directly into grid
+        }
+        
+        // Create time slots and place columns
+        for (let i = 0; i < 5; i++) {
+            const dayCol = document.createElement('div');
+            dayCol.className = 'day-column';
+            const currentDate = new Date(monday);
+            currentDate.setDate(monday.getDate() + i);
+            dayCol.dataset.date = currentDate.toISOString().split('T')[0];
+            dayCol.style.gridColumn = i + 2;
+            dayCol.style.gridRow = '2';
+
+            for (let j = START_HOUR; j < END_HOUR; j++) {
+                const slot = document.createElement('div');
+                slot.className = 'time-slot';
+                dayCol.appendChild(slot);
+            }
+            scheduleContainer.appendChild(dayCol);
+        }
+
+        // Render tasks
+        tasks.forEach(task => {
+            const dayCol = scheduleContainer.querySelector(`.day-column[data-date="${task.date}"]`);
+            if (!dayCol) return;
+
+            const start = timeToMinutes(task.startTime);
+            const end = timeToMinutes(task.endTime);
+            const duration = end - start;
+            
+            if (duration <= 0) return;
+
+            const top = ((start - (START_HOUR * 60)) / 60) * 60; // in px
+            const height = (duration / 60) * 60; // in px
+
+            const taskBlock = document.createElement('div');
+            taskBlock.className = 'task-block';
+            taskBlock.style.top = `${top}px`;
+            taskBlock.style.height = `${height}px`;
+            
+            if (task.type === 'plan') {
+                taskBlock.classList.add('plan-block');
+            } else if (task.type === 'log') {
+                taskBlock.classList.add(task.category === '突発業務' ? 'adhoc-log-block' : 'log-block');
+            }
+            
+            taskBlock.innerHTML = `
+                <strong class="font-bold">${task.name}</strong>
+                <p class="text-xs">${task.user}</p>
+                <p class="text-xs">${task.startTime} - ${task.endTime}</p>
+            `;
+            taskBlock.onclick = () => app.deleteTask(task.id);
+            dayCol.appendChild(taskBlock);
+        });
+    };
+    
+    const timeToMinutes = (timeStr) => {
+        const [hours, minutes] = timeStr.split(':').map(Number);
+        return hours * 60 + minutes;
+    };
+
+    const updateLogTaskDropdown = () => {
+        logTaskSelect.innerHTML = '<option value="">予定から選択...</option>' + 
+            tasks.filter(t => t.type === 'plan')
+            .map(task => `<option value="${task.id}">${task.name} (${task.user})</option>`)
+            .join('');
+    };
+
+    // --- イベントハンドラ ---
+    addUserBtn.addEventListener('click', () => {
+        const newName = newUserInput.value.trim();
+        if (newName && !users.includes(newName)) {
+            users.push(newName);
+            renderUsers();
+            newUserInput.value = '';
+        }
+    });
+
+    addPlanBtn.addEventListener('click', () => {
+        const newPlan = {
+            id: Date.now(),
+            type: 'plan',
+            user: planUserSelect.value,
+            category: planCategorySelect.value,
+            name: planNameInput.value.trim(),
+            date: planDateInput.value,
+            startTime: planStartTimeInput.value,
+            endTime: planEndTimeInput.value
+        };
+        if (!newPlan.name || !newPlan.date || !newPlan.startTime || !newPlan.endTime || timeToMinutes(newPlan.endTime) <= timeToMinutes(newPlan.startTime)) {
+            alert('すべての項目を正しく入力してください。');
+            return;
+        }
+        tasks.push(newPlan);
+        renderAll();
+    });
+
+    addLogBtn.addEventListener('click', () => {
+        const adhocTaskName = logAdhocInput.value.trim();
+        const selectedPlanId = logTaskSelect.value;
+        let newLog;
+
+        if (adhocTaskName) {
+            newLog = {
+                id: Date.now(), type: 'log', user: logUserSelect.value, category: '突発業務', name: adhocTaskName,
+                date: logDateInput.value, startTime: logStartTimeInput.value, endTime: logEndTimeInput.value, planId: null
+            };
+        } else if (selectedPlanId) {
+            const plan = tasks.find(t => t.id == selectedPlanId);
+            newLog = {
+                id: Date.now(), type: 'log', user: logUserSelect.value, category: plan.category, name: plan.name,
+                date: logDateInput.value, startTime: logStartTimeInput.value, endTime: logEndTimeInput.value, planId: plan.id
+            };
+        } else {
+            alert('予定を選択するか、予定外の業務を入力してください。');
+            return;
+        }
+
+        if (!newLog.date || !newLog.startTime || !newLog.endTime || timeToMinutes(newLog.endTime) <= timeToMinutes(newLog.startTime)) {
+            alert('日付と時間を正しく入力してください。');
+            return;
+        }
+        tasks.push(newLog);
+        renderAll();
+    });
+
+    exportCsvBtn.addEventListener('click', () => {
+        const logs = tasks.filter(t => t.type === 'log');
+        if (logs.length === 0) {
+            alert('エクスポートする実績データがありません。');
+            return;
+        }
+        const headers = ['日付', '担当者', '業務内容', '業務分類', '開始時刻', '終了時刻'];
+        let csvContent = headers.join(',') + '\n';
+        logs.forEach(log => {
+            const row = [`"${log.date}"`, `"${log.user}"`, `"${log.name.replace(/"/g, '""')}"`, `"${log.category}"`, `"${log.startTime}"`, `"${log.endTime}"`];
+            csvContent += row.join(',') + '\n';
+        });
+        const bom = new Uint8Array([0xEF, 0xBB, 0xBF]);
+        const blob = new Blob([bom, csvContent], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement("a");
+        const url = URL.createObjectURL(blob);
+        link.setAttribute("href", url);
+        link.setAttribute("download", "業務実績一覧.csv");
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    });
+
+    // --- グローバル関数 ---
+    window.app = {
+        removeUser: (userToRemove) => {
+            users = users.filter(user => user !== userToRemove);
+            renderUsers();
+        },
+        deleteTask: (id) => {
+            tasks = tasks.filter(task => task.id !== id);
+            renderAll();
+        }
+    };
+
+    init();
+});
+</script>
+</body>
+</html>
